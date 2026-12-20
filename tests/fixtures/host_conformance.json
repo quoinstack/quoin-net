@@ -1,0 +1,785 @@
+{
+  "schema": 1,
+  "description": "Host decisions derived read-only from each app's current main; see provenance per section.",
+  "provenance": {
+    "dispatch": [
+      "app/auth/net.py",
+      "app/realtime/router.py"
+    ],
+    "ampy3": [
+      "src/app/core/trusted_proxies.py",
+      "src/app/core/http_middleware.py",
+      "src/app/api/websocket.py"
+    ],
+    "mcp-gateway": [
+      "src/mcp_gateway/security/client_ip.py",
+      "src/mcp_gateway/security/transport_security.py"
+    ],
+    "plogger": [
+      "app/proxy_trust.py",
+      "app/trusted_proxies.py",
+      "app/api/websocket.py",
+      "app/main.py"
+    ],
+    "dossier": [
+      "app/main.py"
+    ]
+  },
+  "trusted_proxies": [
+    "10.0.0.0/8",
+    "2001:db8::/32",
+    "::1"
+  ],
+  "host_policies": {
+    "dispatch": {
+      "invalid_hop": "peer",
+      "hop_format": "ip",
+      "scheme_policy": "first"
+    },
+    "ampy3": {
+      "invalid_hop": "hop",
+      "hop_format": "ip",
+      "scheme_policy": "aligned"
+    },
+    "mcp-gateway": {
+      "invalid_hop": "hop",
+      "hop_format": "ip",
+      "scheme_policy": "first"
+    },
+    "plogger": {
+      "invalid_hop": "hop",
+      "hop_format": "host-port",
+      "scheme_policy": "first"
+    }
+  },
+  "client_cases": [
+    {
+      "name": "untrusted peer ignores spoofed chain",
+      "peer": "203.0.113.9",
+      "forwarded_for": "1.1.1.1, 2.2.2.2",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "trusted peer without a chain keeps the peer",
+      "peer": "10.0.0.5",
+      "forwarded_for": null,
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "append-style proxy: rightmost untrusted hop wins",
+      "peer": "10.0.0.5",
+      "forwarded_for": "9.9.9.9, 198.51.100.7",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "trusted hops are skipped right to left",
+      "peer": "10.0.0.5",
+      "forwarded_for": "9.9.9.9, 198.51.100.7, 10.0.0.9",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "all hops trusted falls back to the leftmost",
+      "peer": "10.0.0.3",
+      "forwarded_for": "10.0.0.1, 10.0.0.2",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.1",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.1",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.1",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "10.0.0.1",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "empty chain entries are ignored",
+      "peer": "10.0.0.5",
+      "forwarded_for": " , 198.51.100.7, ",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "invalid rightmost hop: peer poison vs first bad hop",
+      "peer": "10.0.0.5",
+      "forwarded_for": "198.51.100.7, bogus",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "bogus",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "bogus",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "bogus",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "invalid leftmost hop: poisoned for Dispatch, never reached elsewhere",
+      "peer": "10.0.0.5",
+      "forwarded_for": "bogus, 198.51.100.7",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "port-carrying hop right of the client",
+      "peer": "10.0.0.5",
+      "forwarded_for": "203.0.113.9, 10.0.0.2:1234",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.2:1234",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.2:1234",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "port-carrying hop, all trusted",
+      "peer": "10.0.0.5",
+      "forwarded_for": "10.0.0.2:1234",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.2:1234",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.2:1234",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "10.0.0.2",
+          "client_port": 1234
+        }
+      }
+    },
+    {
+      "name": "trusted IPv6 hop is skipped",
+      "peer": "10.0.0.5",
+      "forwarded_for": "9.9.9.9, 2001:db8::7",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "9.9.9.9",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "9.9.9.9",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "9.9.9.9",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "9.9.9.9",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "untrusted IPv6 client",
+      "peer": "10.0.0.5",
+      "forwarded_for": "9.9.9.9, 2001:db9::7",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "2001:db9::7",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "2001:db9::7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "2001:db9::7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "2001:db9::7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "IPv6 peer with an IPv4 chain",
+      "peer": "2001:db8::5",
+      "forwarded_for": "9.9.9.9, 198.51.100.7",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "bracketed IPv6 hop with port",
+      "peer": "10.0.0.5",
+      "forwarded_for": "203.0.113.9:443, [2001:db8::1]:8443",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "[2001:db8::1]:8443",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "[2001:db8::1]:8443",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "203.0.113.9",
+          "client_port": 443
+        }
+      }
+    },
+    {
+      "name": "unparseable peer stays the peer",
+      "peer": "unknown",
+      "forwarded_for": "1.1.1.1",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "unknown",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "unknown",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "unknown",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "unknown",
+          "client_port": null
+        }
+      }
+    },
+    {
+      "name": "scheme: first entry vs hop-aligned entry",
+      "peer": "10.0.0.5",
+      "forwarded_for": "9.9.9.9, 198.51.100.7",
+      "forwarded_proto": "https, http",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "198.51.100.7",
+          "client_port": null,
+          "scheme": "https"
+        },
+        "ampy3": {
+          "client_ip": "198.51.100.7",
+          "client_port": null,
+          "scheme": "http"
+        },
+        "mcp-gateway": {
+          "client_ip": "198.51.100.7",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "198.51.100.7",
+          "client_port": null,
+          "scheme": "https"
+        }
+      }
+    },
+    {
+      "name": "scheme: untrusted peer contributes nothing",
+      "peer": "203.0.113.9",
+      "forwarded_for": null,
+      "forwarded_proto": "https",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "203.0.113.9",
+          "client_port": null,
+          "scheme": null
+        },
+        "ampy3": {
+          "client_ip": "203.0.113.9",
+          "client_port": null,
+          "scheme": null
+        },
+        "mcp-gateway": {
+          "client_ip": "203.0.113.9",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "203.0.113.9",
+          "client_port": null,
+          "scheme": null
+        }
+      }
+    }
+  ],
+  "config_cases": [
+    {
+      "name": "valid list is canonicalized and de-duplicated",
+      "entries": "10.0.0.0/8, 192.168.0.0/16\n127.0.0.1, 10.0.0.0/8, ::1",
+      "hosts": {
+        "dispatch": [
+          "10.0.0.0/8",
+          "192.168.0.0/16",
+          "127.0.0.1",
+          "::1"
+        ],
+        "ampy3": [
+          "10.0.0.0/8",
+          "192.168.0.0/16",
+          "127.0.0.1",
+          "::1"
+        ],
+        "mcp-gateway": [
+          "10.0.0.0/8",
+          "192.168.0.0/16",
+          "127.0.0.1",
+          "::1"
+        ],
+        "plogger": [
+          "10.0.0.0/8",
+          "192.168.0.0/16",
+          "127.0.0.1",
+          "::1"
+        ]
+      }
+    },
+    {
+      "name": "invalid entry: lenient hosts skip, Plogger raises",
+      "entries": "10.0.0.0/8, bogus",
+      "hosts": {
+        "dispatch": [
+          "10.0.0.0/8"
+        ],
+        "ampy3": [
+          "10.0.0.0/8"
+        ],
+        "mcp-gateway": [
+          "10.0.0.0/8"
+        ],
+        "plogger": "raise"
+      }
+    },
+    {
+      "name": "wildcard: lenient hosts skip, Plogger raises",
+      "entries": "*",
+      "hosts": {
+        "dispatch": [],
+        "ampy3": [],
+        "mcp-gateway": [],
+        "plogger": "raise"
+      }
+    },
+    {
+      "name": "host-bit CIDR: lenient hosts mask, Plogger raises",
+      "entries": "192.168.1.5/24",
+      "note": "Lenient hosts accept with strict=False (Ampy3 stores the raw text, Dispatch/mcp-gateway mask at match time); quoin canonicalizes to 192.168.1.0/24.",
+      "hosts": {
+        "dispatch": [
+          "192.168.1.0/24"
+        ],
+        "ampy3": [
+          "192.168.1.0/24"
+        ],
+        "mcp-gateway": [
+          "192.168.1.0/24"
+        ],
+        "plogger": "raise"
+      }
+    },
+    {
+      "name": "hostname: lenient hosts skip, Plogger raises",
+      "entries": "proxy.example.test",
+      "hosts": {
+        "dispatch": [],
+        "ampy3": [],
+        "mcp-gateway": [],
+        "plogger": "raise"
+      }
+    },
+    {
+      "name": "mixed wildcard: lenient hosts keep the valid part, Plogger raises",
+      "entries": "10.0.0.0/8, *",
+      "hosts": {
+        "dispatch": [
+          "10.0.0.0/8"
+        ],
+        "ampy3": [
+          "10.0.0.0/8"
+        ],
+        "mcp-gateway": [
+          "10.0.0.0/8"
+        ],
+        "plogger": "raise"
+      }
+    }
+  ],
+  "host_header_cases": [
+    {
+      "value": "example.com:8000",
+      "safe": true
+    },
+    {
+      "value": "[::1]:8000",
+      "safe": true
+    },
+    {
+      "value": "[2001:db8::1]",
+      "safe": true
+    },
+    {
+      "value": "127.0.0.1:8000",
+      "safe": true
+    },
+    {
+      "value": "evil.example/x",
+      "safe": false
+    },
+    {
+      "value": "two words",
+      "safe": false
+    },
+    {
+      "value": "under_score.example",
+      "safe": false
+    },
+    {
+      "value": "",
+      "safe": false
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "safe": false
+    }
+  ],
+  "origin_cases": [
+    {
+      "name": "default port implicit on both sides",
+      "origin": "http://example.com",
+      "host": "example.com",
+      "url_scheme": "http",
+      "dispatch": true,
+      "plogger": true,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "Host carries the default port",
+      "origin": "http://example.com",
+      "host": "example.com:80",
+      "url_scheme": "http",
+      "dispatch": true,
+      "plogger": false,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "HTTPS Host carries 443",
+      "origin": "https://example.com",
+      "host": "example.com:443",
+      "url_scheme": "https",
+      "dispatch": true,
+      "plogger": false,
+      "ampy3": true,
+      "gateway_origins": [
+        "https://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "HTTPS implicit port on both sides",
+      "origin": "https://example.com",
+      "host": "example.com",
+      "url_scheme": "https",
+      "dispatch": true,
+      "plogger": true,
+      "ampy3": true,
+      "gateway_origins": [
+        "https://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "explicit non-default origin port",
+      "origin": "http://example.com:443",
+      "host": "example.com",
+      "url_scheme": "http",
+      "dispatch": false,
+      "plogger": false,
+      "ampy3": false,
+      "gateway_origins": [
+        "http://example.com:443"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "missing Origin is non-browser traffic",
+      "origin": null,
+      "host": "example.com",
+      "url_scheme": "http",
+      "dispatch": false,
+      "plogger": true,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "bracketed IPv6 with port",
+      "origin": "http://[::1]:8000",
+      "host": "[::1]:8000",
+      "url_scheme": "http",
+      "dispatch": true,
+      "plogger": true,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://[::1]:8000"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "bracketed IPv6 default port",
+      "origin": "http://[::1]",
+      "host": "[::1]:80",
+      "url_scheme": "http",
+      "dispatch": true,
+      "plogger": false,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://[::1]"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "bracketed IPv6 explicit port mismatch",
+      "origin": "http://[::1]:8000",
+      "host": "[::1]",
+      "url_scheme": "http",
+      "dispatch": false,
+      "plogger": false,
+      "ampy3": false,
+      "gateway_origins": [
+        "http://[::1]:8000"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "non-web origin scheme: Plogger only compares netloc",
+      "origin": "ftp://example.com",
+      "host": "example.com",
+      "url_scheme": "http",
+      "dispatch": false,
+      "plogger": true,
+      "ampy3": false,
+      "gateway_origins": [
+        "ftp://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": false
+    },
+    {
+      "name": "Host port does not participate in the gateway Origin allowlist",
+      "origin": "https://example.com",
+      "host": "example.com:8443",
+      "url_scheme": "https",
+      "dispatch": false,
+      "plogger": false,
+      "ampy3": false,
+      "gateway_origins": [
+        "https://example.com"
+      ],
+      "gateway_allowed": true,
+      "gateway_normalized": true
+    },
+    {
+      "name": "explicit default origin port vs normalized allowlist entry",
+      "origin": "http://example.com:80",
+      "host": "example.com",
+      "url_scheme": "http",
+      "dispatch": true,
+      "plogger": false,
+      "ampy3": true,
+      "gateway_origins": [
+        "http://example.com"
+      ],
+      "gateway_allowed": false,
+      "gateway_normalized": true
+    },
+    {
+      "name": "disallowed gateway origin",
+      "origin": "https://evil.example",
+      "host": "example.com",
+      "url_scheme": "https",
+      "dispatch": false,
+      "plogger": false,
+      "ampy3": false,
+      "gateway_origins": [
+        "https://example.com"
+      ],
+      "gateway_allowed": false,
+      "gateway_normalized": false
+    }
+  ],
+  "entry_policies": {
+    "dispatch": "skip",
+    "ampy3": "skip",
+    "mcp-gateway": "skip",
+    "plogger": "raise"
+  }
+}
