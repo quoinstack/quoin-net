@@ -4,6 +4,11 @@ The module is deliberately framework-free: only :mod:`ipaddress` and the
 standard library are used, and nothing here reads settings or environment
 variables. Hosts decide where entries come from and whether an invalid entry
 is fatal.
+
+Address-family handling is exactly :mod:`ipaddress`'s: an IPv4-mapped IPv6
+address (``::ffff:10.0.0.1``) stays IPv6 and does not match an IPv4 network,
+while a zone-scoped IPv6 address (``fe80::1%eth0``) parses with its zone and
+matches its IPv6 network.
 """
 
 from __future__ import annotations

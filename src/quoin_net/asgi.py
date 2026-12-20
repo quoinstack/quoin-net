@@ -124,12 +124,15 @@ class ProxyHeadersMiddleware:
 class HostOriginMiddleware:
     """Reject requests whose Host or Origin fails an injected policy.
 
-    ``allowed_hosts` uses the wildcard-aware matcher; ``allowed_origins`` is
+    ``allowed_hosts`` uses the wildcard-aware matcher; ``allowed_origins`` is
     an exact normalized allowlist; ``require_same_origin`` additionally
     compares a present Origin with the Host header. A missing Origin is
-    allowed unless an allowlist or same-origin check is configured, because
-    non-browser clients do not send one. Only ``http`` and ``websocket``
-    scopes are checked; rejections never call the wrapped app.
+    always allowed, because non-browser clients do not send one; the
+    allowlist and same-origin checks apply only when an Origin is present.
+    ``same_origin_default_ports`` selects the comparison mode: ``True``
+    (default) normalizes default ports like Dispatch, ``False`` compares the
+    Origin netloc text with Host like Plogger. Only ``http`` and
+    ``websocket`` scopes are checked; rejections never call the wrapped app.
     """
 
     def __init__(
@@ -139,12 +142,14 @@ class HostOriginMiddleware:
         allowed_hosts: Iterable[str] = (),
         allowed_origins: Iterable[str] = (),
         require_same_origin: bool = False,
+        same_origin_default_ports: bool = True,
         status_code: int = 403,
     ) -> None:
         self.app = app
         self.allowed_hosts = tuple(str(entry) for entry in allowed_hosts)
         self.allowed_origins = tuple(str(entry) for entry in allowed_origins)
         self.require_same_origin = require_same_origin
+        self.same_origin_default_ports = same_origin_default_ports
         self.status_code = status_code
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -162,7 +167,9 @@ class HostOriginMiddleware:
             ):
                 await self._reject(scope, send)
                 return
-            if self.require_same_origin and not origin_matches(origin, host):
+            if self.require_same_origin and not origin_matches(
+                origin, host, default_ports=self.same_origin_default_ports
+            ):
                 await self._reject(scope, send)
                 return
         await self.app(scope, receive, send)

@@ -149,6 +149,15 @@ def test_origin_allowed_normalizes_entries() -> None:
     assert origin_allowed("https://example.com", ["bogus", "https://example.com"])
 
 
+def test_origin_helpers_reject_userinfo() -> None:
+    assert origin_tuple("http://user:pass@example.com") is None
+    assert not origin_matches("http://user@example.com", "example.com")
+    assert not origin_matches("http://example.com", "user@example.com")
+    assert not origin_matches("http://user@example.com", "example.com", default_ports=False)
+    assert not origin_matches("http://example.com", "user@example.com", default_ports=False)
+    assert not origin_allowed("http://user@example.com", ["http://example.com"])
+
+
 def test_origin_allowed_missing_and_invalid() -> None:
     assert origin_allowed(None, ["https://example.com"])
     assert not origin_allowed(None, ["https://example.com"], allow_missing=False)

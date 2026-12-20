@@ -67,14 +67,25 @@ def test_client_ip_conformance(case: dict[str, Any]) -> None:
     "case", FIXTURE["config_cases"], ids=[case["name"] for case in FIXTURE["config_cases"]]
 )
 def test_entry_configuration_conformance(case: dict[str, Any]) -> None:
+    # Host rows are the recorded per-host outputs; only Plogger's strict
+    # normalizer is claimed to match quoin exactly. Lenient hosts keep their
+    # own duplicate/raw behavior (see the case notes).
     for host in HOSTS:
         expected = case["hosts"][host]
-        policy = InvalidEntryPolicy(FIXTURE["entry_policies"][host])
-        if expected == "raise":
-            with pytest.raises((TypeError, ValueError)):
-                normalize_entries(case["entries"], policy=policy)
-        else:
-            assert list(normalize_entries(case["entries"], policy=policy)) == expected, host
+        assert expected == "raise" or isinstance(expected, list), host
+    probe = case["quoin"]
+    assert (
+        list(normalize_entries(case["entries"], policy=InvalidEntryPolicy(probe["policy"])))
+        == probe["entries"]
+    )
+    if case["hosts"]["plogger"] == "raise":
+        with pytest.raises((TypeError, ValueError)):
+            normalize_entries(case["entries"], policy=InvalidEntryPolicy.RAISE)
+    else:
+        assert (
+            list(normalize_entries(case["entries"], policy=InvalidEntryPolicy.RAISE))
+            == case["hosts"]["plogger"]
+        )
 
 
 @pytest.mark.parametrize(

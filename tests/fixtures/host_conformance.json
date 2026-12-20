@@ -34,7 +34,7 @@
     "dispatch": {
       "invalid_hop": "peer",
       "hop_format": "ip",
-      "scheme_policy": "first"
+      "scheme_policy": "whole"
     },
     "ampy3": {
       "invalid_hop": "hop",
@@ -44,12 +44,12 @@
     "mcp-gateway": {
       "invalid_hop": "hop",
       "hop_format": "ip",
-      "scheme_policy": "first"
+      "scheme_policy": "whole"
     },
     "plogger": {
       "invalid_hop": "hop",
       "hop_format": "host-port",
-      "scheme_policy": "first"
+      "scheme_policy": "whole"
     }
   },
   "client_cases": [
@@ -118,7 +118,7 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -141,7 +141,7 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -164,7 +164,7 @@
         },
         "plogger": {
           "client_ip": "10.0.0.1",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -187,7 +187,7 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -210,7 +210,7 @@
         },
         "plogger": {
           "client_ip": "bogus",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -233,7 +233,7 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -256,7 +256,7 @@
         },
         "plogger": {
           "client_ip": "203.0.113.9",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -302,7 +302,7 @@
         },
         "plogger": {
           "client_ip": "9.9.9.9",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -325,7 +325,7 @@
         },
         "plogger": {
           "client_ip": "2001:db9::7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -348,7 +348,7 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null
+          "client_port": 0
         }
       }
     },
@@ -399,7 +399,7 @@
       }
     },
     {
-      "name": "scheme: first entry vs hop-aligned entry",
+      "name": "scheme: multi-value proto is deferred (WHOLE rejects, ALIGNED selects)",
       "peer": "10.0.0.5",
       "forwarded_for": "9.9.9.9, 198.51.100.7",
       "forwarded_proto": "https, http",
@@ -407,7 +407,7 @@
         "dispatch": {
           "client_ip": "198.51.100.7",
           "client_port": null,
-          "scheme": "https"
+          "scheme": null
         },
         "ampy3": {
           "client_ip": "198.51.100.7",
@@ -420,8 +420,8 @@
         },
         "plogger": {
           "client_ip": "198.51.100.7",
-          "client_port": null,
-          "scheme": "https"
+          "client_port": 0,
+          "scheme": null
         }
       }
     },
@@ -451,6 +451,56 @@
           "scheme": null
         }
       }
+    },
+    {
+      "name": "scheme: single https value",
+      "peer": "10.0.0.5",
+      "forwarded_for": null,
+      "forwarded_proto": "https",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null,
+          "scheme": "https"
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.5",
+          "client_port": null,
+          "scheme": "https"
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "10.0.0.5",
+          "client_port": null,
+          "scheme": "https"
+        }
+      }
+    },
+    {
+      "name": "invalid port hop is an untrusted client, not a trusted host",
+      "peer": "10.0.0.5",
+      "forwarded_for": "203.0.113.9, 10.0.0.2:abc",
+      "hosts": {
+        "dispatch": {
+          "client_ip": "10.0.0.5",
+          "client_port": null
+        },
+        "ampy3": {
+          "client_ip": "10.0.0.2:abc",
+          "client_port": null
+        },
+        "mcp-gateway": {
+          "client_ip": "10.0.0.2:abc",
+          "client_port": null
+        },
+        "plogger": {
+          "client_ip": "10.0.0.2:abc",
+          "client_port": 0
+        }
+      }
     }
   ],
   "config_cases": [
@@ -462,18 +512,17 @@
           "10.0.0.0/8",
           "192.168.0.0/16",
           "127.0.0.1",
+          "10.0.0.0/8",
           "::1"
         ],
         "ampy3": [
           "10.0.0.0/8",
-          "192.168.0.0/16",
-          "127.0.0.1",
+          "10.0.0.0/8",
           "::1"
         ],
         "mcp-gateway": [
           "10.0.0.0/8",
-          "192.168.0.0/16",
-          "127.0.0.1",
+          "10.0.0.0/8",
           "::1"
         ],
         "plogger": [
@@ -482,7 +531,17 @@
           "127.0.0.1",
           "::1"
         ]
-      }
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": [
+          "10.0.0.0/8",
+          "192.168.0.0/16",
+          "127.0.0.1",
+          "::1"
+        ]
+      },
+      "note": "Dispatch receives a settings list (modelled as comma/newline-split items) and keeps order and duplicates; Ampy3 splits only on commas, so the newline item is invalid, and keeps duplicates and raw text; mcp-gateway splits only on commas and keeps duplicates; only Plogger splits newlines, canonicalizes and de-dupes. quoin's SKIP policy matches Plogger's normalization."
     },
     {
       "name": "invalid entry: lenient hosts skip, Plogger raises",
@@ -498,6 +557,12 @@
           "10.0.0.0/8"
         ],
         "plogger": "raise"
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": [
+          "10.0.0.0/8"
+        ]
       }
     },
     {
@@ -508,23 +573,33 @@
         "ampy3": [],
         "mcp-gateway": [],
         "plogger": "raise"
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": []
       }
     },
     {
       "name": "host-bit CIDR: lenient hosts mask, Plogger raises",
       "entries": "192.168.1.5/24",
-      "note": "Lenient hosts accept with strict=False (Ampy3 stores the raw text, Dispatch/mcp-gateway mask at match time); quoin canonicalizes to 192.168.1.0/24.",
+      "note": "Ampy3 stores the raw text '192.168.1.5/24' and matches with strict=False; Dispatch and mcp-gateway compile the masked network; Plogger rejects host bits. quoin's SKIP policy canonicalizes to 192.168.1.0/24.",
       "hosts": {
         "dispatch": [
           "192.168.1.0/24"
         ],
         "ampy3": [
-          "192.168.1.0/24"
+          "192.168.1.5/24"
         ],
         "mcp-gateway": [
           "192.168.1.0/24"
         ],
         "plogger": "raise"
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": [
+          "192.168.1.0/24"
+        ]
       }
     },
     {
@@ -535,6 +610,10 @@
         "ampy3": [],
         "mcp-gateway": [],
         "plogger": "raise"
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": []
       }
     },
     {
@@ -551,6 +630,12 @@
           "10.0.0.0/8"
         ],
         "plogger": "raise"
+      },
+      "quoin": {
+        "policy": "skip",
+        "entries": [
+          "10.0.0.0/8"
+        ]
       }
     }
   ],
@@ -776,10 +861,8 @@
       "gateway_normalized": false
     }
   ],
-  "entry_policies": {
-    "dispatch": "skip",
-    "ampy3": "skip",
-    "mcp-gateway": "skip",
-    "plogger": "raise"
+  "notes": {
+    "client_port": "Plogger/ASGI reports 0 for a resolved hop with no port. ResolvedRequest uses 0 for HOST_PORT resolution, and None when no hop was resolved or for IP-format hosts.",
+    "config_parity": "Only Plogger's strict normalizer matches quoin's canonicalizing normalize_entries. Lenient hosts keep their own duplicate/raw behavior; the table records it rather than claiming parity."
   }
 }

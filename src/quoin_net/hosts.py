@@ -129,6 +129,8 @@ def origin_tuple(value: str | None) -> tuple[str, str, int] | None:
         port = parsed.port
     except ValueError:
         return None
+    if parsed.username is not None or parsed.password is not None:
+        return None
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower()
     if scheme not in ("http", "https", "ws", "wss") or not host:
@@ -168,10 +170,14 @@ def origin_matches(
             parsed_origin = urlsplit(origin)
             if parsed_origin.scheme not in _DEFAULT_PORTS or not parsed_origin.hostname:
                 return False
+            if parsed_origin.username is not None or parsed_origin.password is not None:
+                return False
             default_port = _DEFAULT_PORTS[parsed_origin.scheme]
             origin_port = parsed_origin.port if parsed_origin.port is not None else default_port
             parsed_host = urlsplit(f"//{host}")
             if not parsed_host.hostname:
+                return False
+            if parsed_host.username is not None or parsed_host.password is not None:
                 return False
             host_port = parsed_host.port if parsed_host.port is not None else default_port
         except ValueError:
@@ -181,8 +187,13 @@ def origin_matches(
             host_port,
         )
     try:
-        netloc = urlsplit(origin).netloc
+        parsed_origin = urlsplit(origin)
+        netloc = parsed_origin.netloc
     except ValueError:
+        return False
+    if parsed_origin.username is not None or parsed_origin.password is not None:
+        return False
+    if "@" in host:
         return False
     return bool(netloc) and netloc.lower() == host.strip().lower()
 

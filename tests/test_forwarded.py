@@ -132,6 +132,29 @@ def test_host_port_format_matches_trust_on_host_and_keeps_port() -> None:
     assert (all_trusted.client_ip, all_trusted.client_port) == ("2001:db8::1", 8443)
 
 
+def test_host_port_invalid_port_is_untrusted_client() -> None:
+    result = resolve(
+        "10.0.0.5",
+        "203.0.113.9, 10.0.0.2:abc",
+        None,
+        TRUSTED,
+        hop_format=HopFormat.HOST_PORT,
+        invalid_hop=InvalidHopPolicy.HOP,
+    )
+    assert (result.client_ip, result.client_port) == ("10.0.0.2:abc", 0)
+    # A malformed bracketed hop is also kept whole instead of trusting the
+    # bracket host with a silently stripped port.
+    bracketed = resolve(
+        "10.0.0.5",
+        "[::1]:abc",
+        None,
+        TRUSTED,
+        hop_format=HopFormat.HOST_PORT,
+        invalid_hop=InvalidHopPolicy.HOP,
+    )
+    assert (bracketed.client_ip, bracketed.client_port) == ("[::1]:abc", 0)
+
+
 def test_host_port_format_invalid_hop_policies() -> None:
     assert (
         resolve(
@@ -176,12 +199,22 @@ def test_scheme_requires_trusted_peer() -> None:
     assert resolve_scheme("10.0.0.5", "https", TRUSTED) == "https"
 
 
-def test_scheme_normalization_and_first_policy() -> None:
-    assert resolve_scheme("10.0.0.5", "HTTPS, http", TRUSTED) == "https"
-    assert resolve_scheme("10.0.0.5", "http, HTTPS", TRUSTED) == "http"
+def test_scheme_normalization_and_whole_policy() -> None:
+    assert resolve_scheme("10.0.0.5", "https", TRUSTED) == "https"
+    # WHOLE (the Dispatch/Plogger shape) rejects a comma-joined header.
+    assert resolve_scheme("10.0.0.5", "https, http", TRUSTED) is None
+    assert (
+        resolve_scheme("10.0.0.5", "https, http", TRUSTED, scheme_policy=SchemePolicy.FIRST)
+        == "https"
+    )
+    assert (
+        resolve_scheme("10.0.0.5", "http, HTTPS", TRUSTED, scheme_policy=SchemePolicy.FIRST)
+        == "http"
+    )
     assert resolve_scheme("10.0.0.5", "ws", TRUSTED) == "http"
     assert resolve_scheme("10.0.0.5", "wss", TRUSTED) == "https"
     assert resolve_scheme("10.0.0.5", "ftp", TRUSTED) is None
+    assert resolve_scheme("10.0.0.5", " , ", TRUSTED, scheme_policy=SchemePolicy.FIRST) is None
     assert resolve_scheme("10.0.0.5", "", TRUSTED) is None
     assert resolve_scheme("10.0.0.5", None, TRUSTED) is None
 

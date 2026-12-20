@@ -124,6 +124,19 @@ def test_trusted_networks_ipv6_and_mixed_families() -> None:
     assert not trusted.trusts("::1")
 
 
+def test_trusted_networks_ipv4_mapped_ipv6_stays_ipv6() -> None:
+    trusted = TrustedNetworks(["10.0.0.0/8"])
+    assert trusted.trusts("10.0.0.1")
+    # ipaddress does not coerce ::ffff:10.0.0.1 to IPv4, so it is not trusted.
+    assert not trusted.trusts("::ffff:10.0.0.1")
+
+
+def test_trusted_networks_zone_scoped_ipv6() -> None:
+    trusted = TrustedNetworks(["fe80::/10"])
+    assert trusted.trusts("fe80::1")
+    assert trusted.trusts("fe80::1%eth0")
+
+
 def test_trusted_networks_mixed_family_membership_does_not_raise() -> None:
     v6_only = TrustedNetworks(["2001:db8::/32"])
     assert not v6_only.trusts("10.0.0.1")

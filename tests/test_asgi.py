@@ -210,6 +210,14 @@ def test_host_origin_requires_same_origin_when_configured() -> None:
     assert not called
 
 
+def test_host_origin_same_origin_modes() -> None:
+    scope = _scope(headers=[(b"host", b"example.com:80"), (b"origin", b"http://example.com")])
+    called, _ = _run_host_origin(scope, require_same_origin=True)
+    assert called
+    called, _ = _run_host_origin(scope, require_same_origin=True, same_origin_default_ports=False)
+    assert not called
+
+
 def test_host_origin_missing_origin_is_allowed() -> None:
     scope = _scope(headers=[(b"host", b"example.com")])
     called, _ = _run_host_origin(

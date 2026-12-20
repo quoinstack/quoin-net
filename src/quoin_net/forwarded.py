@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from quoin_net.addresses import TrustedNetworks, parse_ip
-from quoin_net.hosts import parse_host
+from quoin_net.hosts import HostPort, parse_host
 
 
 class InvalidHopPolicy(StrEnum):
@@ -41,13 +41,18 @@ class HopFormat(StrEnum):
 
 
 class SchemePolicy(StrEnum):
-    """Which ``X-Forwarded-Proto`` entry applies.
+    """How an ``X-Forwarded-Proto`` value is interpreted.
 
-    ``FIRST`` uses the first entry (Dispatch and Plogger). ``ALIGNED`` uses
-    the entry at the first untrusted hop, clamped to the available entries
-    (Ampy3).
+    ``WHOLE`` accepts a single scheme value only: a comma-joined header is
+    ambiguous and yields no forwarded scheme. This reproduces Dispatch (which
+    compares the whole header to ``https``) and Plogger (whose adapter
+    requires the whole last line to be a known scheme). ``FIRST`` takes the
+    first comma-separated entry (no current host adopts it; multi-value
+    semantics are deferred). ``ALIGNED`` takes the entry at the first
+    untrusted hop, clamped to the available entries (Ampy3).
     """
 
+    WHOLE = "whole"
     FIRST = "first"
     ALIGNED = "aligned"
 
@@ -56,8 +61,9 @@ class SchemePolicy(StrEnum):
 class ResolvedRequest:
     """Result of forwarded-header resolution.
 
-    ``client_ip``/``client_port`` are the believed client endpoint (port only
-    when a ``HOST_PORT`` hop carried one). ``scheme`` is normalized to
+    ``client_ip``/``client_port`` are the believed client endpoint.
+    ``HOST_PORT`` resolution follows ASGI/Plogger and reports port 0 when a
+    hop carried none; ``IP`` resolution leaves the port ``None``. ``scheme`` is normalized to
     ``http`` or ``https``; ``None`` means no trustworthy forwarded scheme.
     ``trusted_peer`` records whether the direct peer matched the matcher.
     """
@@ -88,6 +94,28 @@ def _first_untrusted_index(hops: list[str], trusted: TrustedNetworks) -> int | N
     return None
 
 
+def _has_port_suffix(raw: str) -> bool:
+    if raw.startswith("["):
+        end = raw.find("]")
+        return end >= 0 and raw[end + 1 :].startswith(":")
+    return raw.count(":") == 1
+
+
+def _parse_hop(raw: str) -> HostPort:
+    """Parse one HOST_PORT hop the way Plogger's adapter does.
+
+    An invalid port suffix does not silently disappear: the whole raw hop
+    becomes the (untrusted) host text with port 0, so it can never be mistaken
+    for a trusted proxy. A missing port is reported as ASGI's 0.
+    """
+    parsed = parse_host(raw)
+    if parsed is None:
+        return HostPort(raw, 0)
+    if parsed.port is None and _has_port_suffix(raw):
+        return HostPort(raw, 0)
+    return HostPort(parsed.host, 0 if parsed.port is None else parsed.port)
+
+
 def _resolve_client(
     peer: str | None,
     forwarded_for: str | None,
@@ -110,8 +138,7 @@ def _resolve_client(
         # poisons the header, even left of the first untrusted hop.
         for raw in hops:
             if hop_format is HopFormat.HOST_PORT:
-                parsed = parse_host(raw)
-                valid = parsed is not None and parse_ip(parsed.host) is not None
+                valid = parse_ip(_parse_hop(raw).host) is not None
             else:
                 valid = parse_ip(raw) is not None
             if not valid:
@@ -122,13 +149,11 @@ def _resolve_client(
     leftmost_port: int | None = None
     for raw in reversed(hops):
         if hop_format is HopFormat.HOST_PORT:
-            parsed = parse_host(raw)
-            if parsed is None:
-                return raw, None
-            leftmost_host, leftmost_port = parsed.host, parsed.port
-            address = parse_ip(parsed.host)
+            hop = _parse_hop(raw)
+            leftmost_host, leftmost_port = hop.host, hop.port
+            address = parse_ip(hop.host)
             if address is None or not trusted.trusts(address):
-                return parsed.host, parsed.port
+                return hop.host, hop.port
             continue
         address = parse_ip(raw)
         if address is None:
@@ -170,7 +195,7 @@ def resolve_scheme(
     trusted: TrustedNetworks,
     *,
     forwarded_for: str | None = None,
-    scheme_policy: SchemePolicy = SchemePolicy.FIRST,
+    scheme_policy: SchemePolicy = SchemePolicy.WHOLE,
 ) -> str | None:
     """Resolve the forwarded scheme, or ``None`` when it may not be trusted.
 
@@ -180,8 +205,13 @@ def resolve_scheme(
     ``ws``/``wss`` normalize to ``http``/``https`` and unknown values yield
     ``None``.
     """
-    if not is_trusted_peer(peer, trusted):
+    if not is_trusted_peer(peer, trusted) or not forwarded_proto:
         return None
+    if scheme_policy is SchemePolicy.WHOLE:
+        value = forwarded_proto.strip()
+        if not value or "," in value:
+            return None
+        return _normalize_scheme(value)
     protos = _split(forwarded_proto)
     if not protos:
         return None
@@ -202,7 +232,7 @@ def resolve(
     *,
     invalid_hop: InvalidHopPolicy = InvalidHopPolicy.PEER,
     hop_format: HopFormat = HopFormat.IP,
-    scheme_policy: SchemePolicy = SchemePolicy.FIRST,
+    scheme_policy: SchemePolicy = SchemePolicy.WHOLE,
 ) -> ResolvedRequest:
     """Resolve the believed client endpoint and scheme in one pass."""
     client_ip, client_port = _resolve_client(peer, forwarded_for, trusted, invalid_hop, hop_format)
