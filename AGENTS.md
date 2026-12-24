@@ -3,9 +3,9 @@
 ## Purpose
 
 Quoin is the ecosystem's shared, framework-free request-trust library
-(distribution `quoin-net`, import package `quoin_net`). Five host apps
-may consume it as an exact-pinned dependency once a release is published;
-this repo stays standalone and never imports a host.
+(distribution `quoin-net`, import package `quoin_net`). Six host apps
+currently pin `quoin-net==0.1.0` (the published PyPI release) as an
+exact-pinned dependency; this repo stays standalone and never imports a host.
 
 ## Repository layout
 

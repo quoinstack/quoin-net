@@ -10,15 +10,16 @@ settings storage, allowlists and HTTP policy.
 
 ## Status
 
-Local implementation only: no GitHub remote, PyPI project or Trusted
-Publisher exists yet, and no host pins this package. Publication is
-operator-gated. The planned release channel is public PyPI via Trusted
-Publishing from `quoinstack/quoin-net`, following the ecosystem's ADR 0012
-and ADR 0019.
+Published to PyPI: `quoin-net` 0.1.0
+(<https://pypi.org/project/quoin-net/0.1.0/>). Install it with
+`pip install quoin-net` (or `uv add quoin-net`). Releases are cut from the
+`quoin-net-v<version>` tag and published by Trusted Publishing from the
+protected `pypi-quoin-net` environment; six host apps currently pin
+`quoin-net==0.1.0`.
 
 ## Links
 
-- Source and issues (planned): <https://github.com/quoinstack/quoin-net>
+- Source, issues and releases: <https://github.com/quoinstack/quoin-net>
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 
 ## Quick start
@@ -69,10 +70,11 @@ and refresh policy stay in the host (ADR 0009/EAB-43).
 
 ## Ecosystem integration
 
-Optional and additive. Sibling apps may consume a published release as an
-exact pin (ADR 0012) and adopt it one at a time (ADR 0003); nothing here
-imports a sibling repository or requires one. The package reproduces each
-host's current decisions in the conformance table before any host is changed.
+Optional and additive. Sibling apps consume a published release as an
+exact pin (ADR 0012) and adopt it one at a time (ADR 0003); six hosts
+currently pin `quoin-net==0.1.0`. Nothing here imports a sibling repository
+or requires one. The package reproduces each host's current decisions in
+the conformance table before any host is changed.
 
 ## Verification
 
