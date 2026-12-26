@@ -11,8 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from quoin_net.addresses import TrustedNetworks, parse_ip
-from quoin_net.hosts import HostPort, parse_host
+from quoin_net.addresses import IpAddress, TrustedNetworks, parse_ip
+from quoin_net.hosts import HostPort, _normalize_scheme, parse_host
 
 
 class InvalidHopPolicy(StrEnum):
@@ -80,10 +80,15 @@ def _split(value: str | None) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
+def _trusted_address(peer: str | None, trusted: TrustedNetworks) -> tuple[IpAddress | None, bool]:
+    address = parse_ip(peer)
+    return address, address is not None and trusted.trusts(address)
+
+
 def is_trusted_peer(peer: str | None, trusted: TrustedNetworks) -> bool:
     """Return whether the direct peer parses and matches a trusted entry."""
-    address = parse_ip(peer)
-    return address is not None and trusted.trusts(address)
+    _, trusted_peer = _trusted_address(peer, trusted)
+    return trusted_peer
 
 
 def _first_untrusted_index(hops: list[str], trusted: TrustedNetworks) -> int | None:
@@ -116,55 +121,59 @@ def _parse_hop(raw: str) -> HostPort:
     return HostPort(parsed.host, 0 if parsed.port is None else parsed.port)
 
 
-def _resolve_client(
-    peer: str | None,
-    forwarded_for: str | None,
+def _resolve_ip_hops(
+    peer_text: str,
+    hops: list[str],
     trusted: TrustedNetworks,
     invalid_hop: InvalidHopPolicy,
-    hop_format: HopFormat,
-) -> tuple[str | None, int | None]:
-    if peer is None or not peer.strip():
-        return None, None
-    peer_address = parse_ip(peer)
-    peer_text = str(peer_address) if peer_address is not None else peer.strip()
-    if peer_address is None or not trusted.trusts(peer_address):
-        return peer_text, None
-    hops = _split(forwarded_for)
-    if not hops:
-        return peer_text, None
-
+) -> tuple[str, int | None, int | None]:
+    first_untrusted = _first_untrusted_index(hops, trusted)
     if invalid_hop is InvalidHopPolicy.PEER:
         # Dispatch parses every entry before walking: one bad hop anywhere
         # poisons the header, even left of the first untrusted hop.
         for raw in hops:
-            if hop_format is HopFormat.HOST_PORT:
-                valid = parse_ip(_parse_hop(raw).host) is not None
-            else:
-                valid = parse_ip(raw) is not None
-            if not valid:
-                return peer_text, None
+            if parse_ip(raw) is None:
+                return peer_text, None, first_untrusted
+    if first_untrusted is None:
+        return str(parse_ip(hops[0])), None, None
+    address = parse_ip(hops[first_untrusted])
+    if address is None:
+        return hops[first_untrusted], None, first_untrusted
+    return str(address), None, first_untrusted
 
-    leftmost_ip: str | None = None
+
+def _resolve_client(
+    peer: str | None,
+    peer_address: IpAddress | None,
+    trusted_peer: bool,
+    hops: list[str],
+    trusted: TrustedNetworks,
+    invalid_hop: InvalidHopPolicy,
+    hop_format: HopFormat,
+) -> tuple[str | None, int | None, int | None]:
+    if peer is None or not peer.strip():
+        return None, None, None
+    peer_text = str(peer_address) if peer_address is not None else peer.strip()
+    if not trusted_peer or not hops:
+        return peer_text, None, None
+
+    if hop_format is HopFormat.IP:
+        return _resolve_ip_hops(peer_text, hops, trusted, invalid_hop)
+
+    if invalid_hop is InvalidHopPolicy.PEER:
+        for raw in hops:
+            if parse_ip(_parse_hop(raw).host) is None:
+                return peer_text, None, None
+
     leftmost_host: str | None = None
     leftmost_port: int | None = None
     for raw in reversed(hops):
-        if hop_format is HopFormat.HOST_PORT:
-            hop = _parse_hop(raw)
-            leftmost_host, leftmost_port = hop.host, hop.port
-            address = parse_ip(hop.host)
-            if address is None or not trusted.trusts(address):
-                return hop.host, hop.port
-            continue
-        address = parse_ip(raw)
-        if address is None:
-            return raw, None
-        leftmost_ip = str(address)
-        if not trusted.trusts(address):
-            return leftmost_ip, None
-
-    if hop_format is HopFormat.HOST_PORT:
-        return leftmost_host, leftmost_port
-    return leftmost_ip, None
+        hop = _parse_hop(raw)
+        leftmost_host, leftmost_port = hop.host, hop.port
+        address = parse_ip(hop.host)
+        if address is None or not trusted.trusts(address):
+            return hop.host, hop.port, None
+    return leftmost_host, leftmost_port, None
 
 
 def resolve_client(
@@ -176,17 +185,38 @@ def resolve_client(
     hop_format: HopFormat = HopFormat.IP,
 ) -> str | None:
     """Resolve only the client address half of :func:`resolve`."""
-    client_ip, _ = _resolve_client(peer, forwarded_for, trusted, invalid_hop, hop_format)
+    peer_address, trusted_peer = _trusted_address(peer, trusted)
+    hops = _split(forwarded_for)
+    client_ip, _, _ = _resolve_client(
+        peer, peer_address, trusted_peer, hops, trusted, invalid_hop, hop_format
+    )
     return client_ip
 
 
-def _normalize_scheme(value: str) -> str | None:
-    scheme = value.strip().lower()
-    if scheme in ("http", "ws"):
-        return "http"
-    if scheme in ("https", "wss"):
-        return "https"
-    return None
+def _resolve_scheme_value(
+    trusted_peer: bool,
+    forwarded_proto: str | None,
+    scheme_policy: SchemePolicy,
+    aligned_index: int,
+) -> str | None:
+    if not trusted_peer or not forwarded_proto:
+        return None
+    if scheme_policy is SchemePolicy.WHOLE:
+        value = forwarded_proto.strip()
+        if not value or "," in value:
+            return None
+        return _normalize_scheme(value)
+    protos = _split(forwarded_proto)
+    if not protos:
+        return None
+    return _normalize_scheme(protos[min(aligned_index, len(protos) - 1)])
+
+
+def _aligned_index(hops: list[str], trusted: TrustedNetworks) -> int:
+    if not hops:
+        return 0
+    found = _first_untrusted_index(hops, trusted)
+    return 0 if found is None else found
 
 
 def resolve_scheme(
@@ -205,23 +235,11 @@ def resolve_scheme(
     ``ws``/``wss`` normalize to ``http``/``https`` and unknown values yield
     ``None``.
     """
-    if not is_trusted_peer(peer, trusted) or not forwarded_proto:
-        return None
-    if scheme_policy is SchemePolicy.WHOLE:
-        value = forwarded_proto.strip()
-        if not value or "," in value:
-            return None
-        return _normalize_scheme(value)
-    protos = _split(forwarded_proto)
-    if not protos:
-        return None
-    index = 0
-    if scheme_policy is SchemePolicy.ALIGNED and forwarded_for:
-        hops = _split(forwarded_for)
-        if hops:
-            found = _first_untrusted_index(hops, trusted)
-            index = 0 if found is None else found
-    return _normalize_scheme(protos[min(index, len(protos) - 1)])
+    _, trusted_peer = _trusted_address(peer, trusted)
+    aligned_index = 0
+    if trusted_peer and forwarded_proto and scheme_policy is SchemePolicy.ALIGNED:
+        aligned_index = _aligned_index(_split(forwarded_for), trusted)
+    return _resolve_scheme_value(trusted_peer, forwarded_proto, scheme_policy, aligned_index)
 
 
 def resolve(
@@ -235,19 +253,23 @@ def resolve(
     scheme_policy: SchemePolicy = SchemePolicy.WHOLE,
 ) -> ResolvedRequest:
     """Resolve the believed client endpoint and scheme in one pass."""
-    client_ip, client_port = _resolve_client(peer, forwarded_for, trusted, invalid_hop, hop_format)
-    scheme = resolve_scheme(
-        peer,
-        forwarded_proto,
-        trusted,
-        forwarded_for=forwarded_for,
-        scheme_policy=scheme_policy,
+    peer_address, trusted_peer = _trusted_address(peer, trusted)
+    hops = _split(forwarded_for)
+    client_ip, client_port, first_untrusted = _resolve_client(
+        peer, peer_address, trusted_peer, hops, trusted, invalid_hop, hop_format
     )
+    aligned_index = 0
+    if trusted_peer and forwarded_proto and scheme_policy is SchemePolicy.ALIGNED:
+        if hop_format is HopFormat.IP:
+            aligned_index = 0 if first_untrusted is None else first_untrusted
+        else:
+            aligned_index = _aligned_index(hops, trusted)
+    scheme = _resolve_scheme_value(trusted_peer, forwarded_proto, scheme_policy, aligned_index)
     return ResolvedRequest(
         client_ip=client_ip,
         client_port=client_port,
         scheme=scheme,
-        trusted_peer=is_trusted_peer(peer, trusted),
+        trusted_peer=trusted_peer,
     )
 
 

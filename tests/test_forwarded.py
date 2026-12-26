@@ -268,6 +268,31 @@ def test_scheme_aligned_policy_clamps_short_proto_chain() -> None:
     )
 
 
+def test_scheme_aligned_policy_without_chain_uses_first() -> None:
+    assert (
+        resolve_scheme(
+            "10.0.0.5",
+            "https, http",
+            TRUSTED,
+            scheme_policy=SchemePolicy.ALIGNED,
+        )
+        == "https"
+    )
+
+
+def test_resolve_host_port_aligned_scheme_uses_raw_chain_indices() -> None:
+    result = resolve(
+        "10.0.0.5",
+        "10.0.0.1, 10.0.0.2:1234",
+        "https, http",
+        TRUSTED,
+        hop_format=HopFormat.HOST_PORT,
+        scheme_policy=SchemePolicy.ALIGNED,
+    )
+    assert (result.client_ip, result.client_port) == ("10.0.0.1", 0)
+    assert result.scheme == "http"
+
+
 def test_resolve_combines_client_scheme_and_flags() -> None:
     trusted = resolve(
         "10.0.0.5",

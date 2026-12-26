@@ -15,6 +15,11 @@ from urllib.parse import urlsplit
 
 _HOST_HEADER = re.compile(r"^[A-Za-z0-9.\-:\[\]]{1,255}$")
 _DEFAULT_PORTS = {"http": 80, "ws": 80, "https": 443, "wss": 443}
+_SCHEME_ALIASES = {"http": "http", "ws": "http", "https": "https", "wss": "https"}
+
+
+def _normalize_scheme(value: str) -> str | None:
+    return _SCHEME_ALIASES.get(value.strip().lower())
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,14 +136,10 @@ def origin_tuple(value: str | None) -> tuple[str, str, int] | None:
         return None
     if parsed.username is not None or parsed.password is not None:
         return None
-    scheme = parsed.scheme.lower()
+    scheme = _normalize_scheme(parsed.scheme)
     host = (parsed.hostname or "").lower()
-    if scheme not in ("http", "https", "ws", "wss") or not host:
+    if scheme is None or not host:
         return None
-    if scheme == "ws":
-        scheme = "http"
-    elif scheme == "wss":
-        scheme = "https"
     if port is None:
         port = 443 if scheme == "https" else 80
     return scheme, host, port
